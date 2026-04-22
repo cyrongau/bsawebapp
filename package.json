@@ -1,0 +1,37 @@
+{
+  "name": "best-academy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Best Academy Digital Athenaeum — Academic Ecosystem Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "turbo run dev --filter=@best-academy/web",
+    "dev:api": "turbo run dev --filter=@best-academy/api",
+    "dev:mobile": "turbo run dev --filter=@best-academy/mobile",
+    "build": "turbo run build",
+    "build:web": "turbo run build --filter=@best-academy/web",
+    "build:api": "turbo run build --filter=@best-academy/api",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
+    "clean": "turbo run clean && rimraf node_modules",
+    "docker:up": "docker compose -f docker/docker-compose.yml up -d",
+    "docker:down": "docker compose -f docker/docker-compose.yml down",
+    "docker:logs": "docker compose -f docker/docker-compose.yml logs -f",
+    "docker:build": "docker compose -f docker/docker-compose.yml build"
+  },
+  "devDependencies": {
+    "turbo": "^2.4.0",
+    "prettier": "^3.4.0",
+    "rimraf": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "packageManager": "npm@10.9.0"
+}

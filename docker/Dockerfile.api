@@ -1,0 +1,26 @@
+# ---- NestJS API Development Dockerfile ----
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Copy root workspace files
+COPY package.json package-lock.json* ./
+COPY apps/api/package.json ./apps/api/
+COPY packages/types/package.json ./packages/types/
+COPY packages/config/package.json ./packages/config/
+COPY packages/utils/package.json ./packages/utils/
+COPY packages/api-client/package.json ./packages/api-client/
+
+# Install dependencies
+RUN npm install --workspace=apps/api --include-workspace-root 2>/dev/null || npm install
+
+# Copy source code
+COPY apps/api ./apps/api
+COPY packages ./packages
+COPY tsconfig.base.json ./
+
+# Expose API port
+EXPOSE 3001
+
+# Start NestJS in watch mode
+CMD ["npm", "run", "dev", "--workspace=apps/api"]

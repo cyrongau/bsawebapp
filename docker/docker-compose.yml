@@ -1,0 +1,120 @@
+
+services:
+  # ---- PostgreSQL Database ----
+  db:
+    image: postgres:16-alpine
+    container_name: ba-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-best_academy}
+      POSTGRES_USER: ${DATABASE_USER:-ba_admin}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-ba_secure_password_2026}
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DATABASE_USER:-ba_admin} -d ${DATABASE_NAME:-best_academy}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ba-network
+
+  # ---- Redis Cache ----
+  redis:
+    image: redis:7-alpine
+    container_name: ba-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ba-network
+
+  # ---- PgAdmin (Database GUI) ----
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: ba-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@bestacademy.edu}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-pgadmin_password}
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - '5050:80'
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - ba-network
+
+  # ---- NestJS API ----
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    container_name: ba-api
+    restart: unless-stopped
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${DATABASE_NAME:-best_academy}
+      DATABASE_USER: ${DATABASE_USER:-ba_admin}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-ba_secure_password_2026}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:-dev_jwt_secret_key_2026}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev_jwt_refresh_secret_2026}
+      NODE_ENV: development
+    ports:
+      - '3001:3001'
+    volumes:
+      - ../apps/api/src:/app/apps/api/src
+      - /app/node_modules
+      - /app/apps/api/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ba-network
+
+  # ---- Next.js Web ----
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    container_name: ba-web
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      NODE_ENV: development
+    ports:
+      - '3000:3000'
+    volumes:
+      - ../apps/web/src:/app/apps/web/src
+      - /app/node_modules
+      - /app/apps/web/node_modules
+    depends_on:
+      - api
+    networks:
+      - ba-network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  ba-network:
+    driver: bridge

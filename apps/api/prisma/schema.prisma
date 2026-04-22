@@ -1,0 +1,644 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider        = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  FACULTY
+  TUTOR
+  STUDENT
+  PARENT
+}
+
+enum TuitionType {
+  FREE
+  PAID
+  ACADEMY_ONLY_FREE
+}
+
+enum CourseStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum EducationalLevel {
+  ELEMENTARY
+  UPPER_PRIMARY
+  JUNIOR_HIGH
+  A_LEVEL
+}
+
+enum KYCStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum LessonType {
+  VIDEO
+  LIVE_SESSION
+  QUIZ
+  ASSIGNMENT
+  DOCUMENT
+  AUDIO
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  WITHDRAWN
+}
+
+enum SubmissionStatus {
+  PENDING
+  GRADED
+  REJECTED
+}
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  role            Role      @default(STUDENT)
+  avatar          String?
+  
+  // Marketplace & KYC
+  kycStatus       KYCStatus @default(PENDING)
+  kycDocumentUrl  String?
+  
+  // Reputational & Performance Metrics
+  avgTutorRating  Float     @default(0)
+  totalTutorReviews Int     @default(0)
+  avgResponseTime  Int?     // In minutes
+  
+  // Best Academy Status
+  institutionalId String?   @unique
+  isAcademyStudent Boolean  @default(false)
+  expectedGpa     Float?    // Predictive target for internal students
+  
+  // 2FA Fields
+  is2FAEnabled    Boolean   @default(false)
+  twoFactorSecret String?
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sessions        Session[]
+  enrollments     Enrollment[]
+  teaching        Course[]  @relation("Instructor")
+  reports         PerformanceReport[]
+  certificates    Certificate[]
+  timetableSlots  TimetableSlot[]   @relation("TimetableInstructor")
+  announcements   Announcement[]
+  
+  linkedAccounts  LinkedAccount[]
+  ratingsGiven    Rating[]   @relation("RatingAuthor")
+  ratingsReceived Rating[]   @relation("TutorRating")
+  attendance      Attendance[]
+  
+  supportThreads  SupportThread[] @relation("StudentThreads")
+  supportMessages SupportMessage[]
+  
+  // New best academy relations
+  commentariesProvided  FacultyCommentary[] @relation("CommentaryProvider")
+  commentariesReceived  FacultyCommentary[] @relation("CommentaryRecipient")
+  announcements         Announcement[]
+  feedItems             FeedItem[]
+  
+  submissions           Submission[]
+  atRiskAlerts          AtRiskAlert[]
+  
+  // Guardian Relations
+  children              GuardianStudent[] @relation("GuardianToStudent")
+  guardians             GuardianStudent[] @relation("StudentToGuardian")
+  
+  invoices              Invoice[]
+  forumPosts            ForumPost[]
+  forumComments         ForumComment[]
+  forumGroupsJoined     ForumGroup[]      @relation("GroupMembers")
+  groupsModerated       ForumGroup[]      @relation("GroupModerator")
+  
+  // Bookings
+  studentBookings       BookingRequest[]  @relation("StudentBookings")
+  tutorSessions         BookingRequest[]  @relation("TutorSessions")
+  cmsPosts             CMSPost[]
+}
+
+model MarketingCampaign {
+  id              String   @id @default(uuid())
+  title           String
+  description     String
+  intakeYear      String   // e.g. "2026"
+  requirements    String[] // List of requirement strings
+  durations       Json     // List of objects { label, subLabel, badge }
+  hasScholarship  Boolean  @default(false)
+  hasProgramGuide Boolean  @default(false)
+  active          Boolean  @default(true)
+  imageUrl        String?  // The primary promotional image
+  ctaLabel        String   @default("Apply for Admission")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+enum BookingPurpose {
+  COACHING
+  CLARIFICATION
+  ASSIGNMENTS
+  GUIDANCE
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+model BookingRequest {
+  id              String         @id @default(uuid())
+  studentId       String
+  student         User           @relation("StudentBookings", fields: [studentId], references: [id])
+  tutorId         String
+  tutor           User           @relation("TutorSessions", fields: [tutorId], references: [id])
+  courseId        String?
+  course          Course?        @relation(fields: [courseId], references: [id])
+  purpose         BookingPurpose
+  status          BookingStatus  @default(PENDING)
+  sessionDate     DateTime
+  message         String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model ForumGroup {
+  id            String      @id @default(uuid())
+  name          String
+  slug          String      @unique
+  description   String?
+  icon          String?     // Lucide icon name or emoji
+  isPrivate     Boolean     @default(false)
+  
+  moderator     User        @relation("GroupModerator", fields: [moderatorId], references: [id])
+  moderatorId   String
+  
+  members       User[]      @relation("GroupMembers")
+  posts         ForumPost[]
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model ForumPost {
+  id            String      @id @default(uuid())
+  content       String      @db.Text
+  
+  author        User        @relation(fields: [authorId], references: [id])
+  authorId      String
+  
+  group         ForumGroup? @relation(fields: [groupId], references: [id])
+  groupId       String?     // If null, it's a global feed post
+  
+  comments      ForumComment[]
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model ForumComment {
+  id            String      @id @default(uuid())
+  content       String      @db.Text
+  
+  author        User        @relation(fields: [authorId], references: [id])
+  authorId      String
+  
+  post          ForumPost   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId        String
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model LinkedAccount {
+  id              String   @id @default(uuid())
+  platform        String   // "ZOOM", "GOOGLE"
+  accessToken     String
+  refreshToken    String?
+  expiresAt       DateTime?
+  
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId          String
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  refreshToken String   @unique
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+}
+
+model Course {
+  id            String      @id @default(uuid())
+  title         String
+  description   String
+  category      String      // 'science', 'humanities', 'business'
+  level         EducationalLevel @default(A_LEVEL)
+  status        CourseStatus     @default(DRAFT)
+  isInternal    Boolean     @default(true)
+  commissionApplied Decimal @default(0)
+  thumbnailUrl  String?
+  tuitionType   TuitionType @default(PAID)
+  price         Decimal     @default(0)
+  currency      String      @default("USD")
+  
+  // Discovery Metrics
+  avgRating       Float     @default(0)
+  totalReviews    Int       @default(0)
+  performanceScore Float    @default(0) // Weighted discovery score
+  lastContentUpdate DateTime @default(now())
+  
+  instructor    User        @relation("Instructor", fields: [instructorId], references: [id])
+  instructorId  String
+  
+  modules       Module[]
+  enrollments   Enrollment[]
+  announcements Announcement[]
+  certificates  Certificate[]
+  ratings       Rating[]    @relation("CourseRating")
+  supportThreads SupportThread[]
+  bookingRequests BookingRequest[]
+  timetableSlots  TimetableSlot[]
+  
+  // Prerequisites (Self-relation)
+  prerequisites   Course[]    @relation("CoursePrerequisites")
+  requiredFor     Course[]    @relation("CoursePrerequisites")
+  
+  associatedSubjects String[] // Tags for related institutional themes
+  
+  isPublished   Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Rating {
+  id            String   @id @default(uuid())
+  value         Int      // 1-5
+  comment       String?
+  createdAt     DateTime @default(now())
+  
+  author        User     @relation("RatingAuthor", fields: [authorId], references: [id])
+  authorId      String
+  
+  course        Course?  @relation("CourseRating", fields: [courseId], references: [id])
+  courseId      String?
+  
+  tutor         User?    @relation("TutorRating", fields: [tutorId], references: [id])
+  tutorId       String?
+}
+
+model Module {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  orderIndex  Int
+  
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  courseId    String
+  
+  lessons     Lesson[]
+}
+
+model Lesson {
+  id          String     @id @default(uuid())
+  title       String
+  content     String?    // Text/Markdown content
+  type        LessonType @default(DOCUMENT)
+  duration    String?    // e.g., "15m"
+  orderIndex  Int
+  
+  // Scheduled Live Sessions
+  scheduledAt  DateTime?
+  isCompulsory Boolean   @default(false)
+  meetingId    String?
+  meetingLink  String?
+  platform     String?   // "ZOOM", "GOOGLE"
+  
+  // Media Assets
+  videoUrl    String?
+  audioUrl    String?
+  pdfUrl      String?
+  
+  module      Module     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  moduleId    String
+  
+  submissions Submission[]
+  attendance  Attendance[]
+}
+
+model Attendance {
+  id          String   @id @default(uuid())
+  status      String   // "PRESENT", "ABSENT", "LATE"
+  joinedAt    DateTime?
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  lessonId    String
+  
+  @@unique([userId, lessonId])
+}
+
+model Enrollment {
+  id          String           @id @default(uuid())
+  status      EnrollmentStatus @default(ACTIVE)
+  progress    Float            @default(0) // 0 to 100
+  enrolledAt  DateTime         @default(now())
+  completedAt DateTime?
+  
+  user        User             @relation(fields: [userId], references: [id])
+  userId      String
+  
+  course      Course           @relation(fields: [courseId], references: [id])
+  courseId    String
+  
+  @@unique([userId, courseId])
+}
+
+model Certificate {
+  id          String   @id @default(uuid())
+  issuedAt    DateTime @default(now())
+  serialNumber String  @unique
+  
+  user        User     @relation(fields: [userId], references: [id])
+  userId      String
+  
+  course      Course   @relation(fields: [courseId], references: [id])
+  courseId    String
+}
+
+model PerformanceReport {
+  id          String   @id @default(uuid())
+  gpa         Float
+  attendance  Float
+  credits     Int
+  period      String   // e.g., "Term 1 2026"
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  
+  commentaries FacultyCommentary[]
+  
+  createdAt   DateTime @default(now())
+}
+
+model FacultyCommentary {
+  id              String   @id @default(uuid())
+  content         String
+  createdAt       DateTime @default(now())
+  
+  instructor      User     @relation("CommentaryProvider", fields: [instructorId], references: [id])
+  instructorId    String
+  
+  student         User     @relation("CommentaryRecipient", fields: [studentId], references: [id])
+  studentId       String
+  
+  performanceReport PerformanceReport? @relation(fields: [performanceReportId], references: [id])
+  performanceReportId String?
+}
+
+model Announcement {
+  id          String   @id @default(uuid())
+  title       String
+  content     String
+  isGlobal    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  course      Course?  @relation(fields: [courseId], references: [id])
+  courseId    String?
+  
+  author      User     @relation(fields: [authorId], references: [id])
+  authorId    String
+}
+
+model SupportThread {
+  id          String   @id @default(uuid())
+  subject     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  courseId    String
+  
+  student     User     @relation("StudentThreads", fields: [studentId], references: [id])
+  studentId   String
+  
+  messages    SupportMessage[]
+}
+
+model SupportMessage {
+  id          String   @id @default(uuid())
+  content     String
+  createdAt   DateTime @default(now())
+  
+  thread      SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId    String
+  
+  author      User     @relation(fields: [authorId], references: [id])
+  authorId    String
+  
+  // To track response time
+  isInstructorReply Boolean @default(false)
+}
+
+enum FeedItemType {
+  ANNOUNCEMENT
+  FEEDBACK
+  DISCUSSION_SNIPPET
+  SYSTEM_ALERT
+}
+
+model FeedItem {
+  id          String       @id @default(uuid())
+  type        FeedItemType
+  title       String
+  content     String
+  relatedId   String?      // Reference to Announcement, Commentary, or Discussion
+  metadata    Json?        // For storing extra info like course names or avatars
+  createdAt   DateTime     @default(now())
+  
+  targetRole  Role?
+  targetUser  User?        @relation(fields: [targetUserId], references: [id])
+  targetUserId String?
+}
+
+model Submission {
+  id          String           @id @default(uuid())
+  status      SubmissionStatus @default(PENDING)
+  contentUrl  String?          // URL to submitted work
+  contentText String?          // Text submission
+  score       Float?
+  feedback    String?
+  submittedAt DateTime         @default(now())
+  gradedAt    DateTime?
+  
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  
+  lesson      Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  lessonId    String
+}
+
+model AtRiskAlert {
+  id          String   @id @default(uuid())
+  reason      String   // "LOW_GPA", "LOW_ATTENDANCE", "MISSED_COMPULSORY_SESSION"
+  severity    String   // "MEDIUM", "HIGH"
+  status      String   // "PENDING", "RESOLVED"
+  createdAt   DateTime @default(now())
+  
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentId   String
+}
+
+model GuardianStudent {
+  id          String   @id @default(uuid())
+  guardianId  String
+  studentId   String
+  
+  guardian    User     @relation("GuardianToStudent", fields: [guardianId], references: [id], onDelete: Cascade)
+  student     User     @relation("StudentToGuardian", fields: [studentId], references: [id], onDelete: Cascade)
+  
+  @@unique([guardianId, studentId])
+}
+
+model Invoice {
+  id              String         @id @default(uuid())
+  invoiceNumber   String         @unique
+  amount          Decimal
+  currency        String         @default("USD")
+  status          String         @default("PENDING") // PENDING, PAID, OVERDUE, VOID
+  dueDate         DateTime
+  paidAt          DateTime?
+  
+  user            User           @relation(fields: [userId], references: [id])
+  userId          String
+  
+  transactions    Transaction[]
+  
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model Transaction {
+  id              String         @id @default(uuid())
+  reference       String         @unique
+  gateway         String         // e.g., 'EDAHAB', 'MPESA', 'PREMIER'
+  amount          Decimal
+  currency        String         @default("USD")
+  status          String         // SUCCESS, FAILED, PENDING
+  metadata        Json?          // Provider-specific response data
+  
+  invoice         Invoice        @relation(fields: [invoiceId], references: [id])
+  invoiceId       String
+  
+  createdAt       DateTime       @default(now())
+}
+
+model PaymentConfig {
+  id              String         @id @default(uuid())
+  gateway         String         @unique // e.g., 'EDAHAB', 'MPESA'
+  isEnabled       Boolean        @default(false)
+  credentials     Json           // JSON string of MerchantID, keys, etc. (Ideally encrypted)
+  
+  updatedAt       DateTime       @updatedAt
+}
+
+enum TimetableSlotType {
+  CLASS
+  LAB
+  LECTURE
+  EXAM
+  SEMINAR
+}
+
+model TimetableSlot {
+  id              String            @id @default(uuid())
+  courseId        String
+  course          Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  instructorId    String
+  instructor      User              @relation("TimetableInstructor", fields: [instructorId], references: [id])
+  dayOfWeek       Int               // 0 (Sun) to 6 (Sat)
+  startTime       String            // HH:mm
+  endTime         String            // HH:mm
+  room            String?
+  type            TimetableSlotType @default(CLASS)
+  
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
+
+enum CMSType {
+  BLOG
+  NEWS
+}
+
+model CMSPost {
+  id          String   @id @default(uuid())
+  type        CMSType  @default(BLOG)
+  title       String
+  slug        String   @unique
+  content     String   @db.Text
+  excerpt     String?
+  imageUrl    String?
+  isPublished Boolean  @default(false)
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SchoolEvent {
+  id          String   @id @default(uuid())
+  title       String
+  description String
+  location    String?
+  startDate   DateTime
+  endDate     DateTime?
+  imageUrl    String?
+  isPublic    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model GalleryItem {
+  id          String   @id @default(uuid())
+  title       String?
+  imageUrl    String
+  category    String?  // e.g., "Sports", "Activities", "Infrastructure"
+  displayOrder Int     @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model ContactInquiry {
+  id          String   @id @default(uuid())
+  firstName   String
+  lastName    String
+  email       String
+  subject     String
+  message     String   @db.Text
+  status      String   @default("UNREAD") // UNREAD, READ, RESPONDED
+  createdAt   DateTime @default(now())
+}
